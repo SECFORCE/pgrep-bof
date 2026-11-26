@@ -1,0 +1,40 @@
+#author scorp1o
+#@secforce.com
+
+beacon_command_register("pgrep", "Search running processes by name or PID, locally or on a remote host.",
+	"Synopsis: pgrep <name|id> [host]\n\n" .
+	"Prints the PID and image name of every running process whose image name contains <name> (case-insensitive).\n" .
+	"If <name> consists only of digits, it is treated as a process id.\n" .
+	"If [host] is given, the search runs on that remote host over WMI using the beacon's current token.\n");
+
+alias pgrep {
+    local('$bid $pattern $host $path $handle $data $args');
+    $bid = $1;
+    $pattern = $2;
+    $host = $3;
+
+    if ($pattern eq "") {
+        berror($bid, "Usage: pgrep <name|id> [host]");
+        return;
+    }
+
+    # Read in the right BOF file
+    $path = script_resource("dist/pgrep." . barch($bid) . ".o");
+    if (!-isFile $path) {
+        berror($bid, "Object file not found: " . $path);
+        return;
+    }
+    $handle = openf($path);
+    $data   = readb($handle, -1);
+    closef($handle);
+
+    # pack our arguments (wide string pattern + wide string host, empty host = local)
+    $args   = bof_pack($bid, "ZZ", $pattern, $host);
+
+    if ($host eq "") {
+        blog($bid, "Tasked beacon to search local processes matching: " . $pattern);
+    } else {
+        blog($bid, "Tasked beacon to search processes on " . $host . " matching: " . $pattern);
+    }
+    beacon_inline_execute($bid, $data, "go", $args);
+}
